@@ -119,6 +119,7 @@ export function useGame(initialGame: Game, user: AuthUser) {
     setGmTyping(true);
     try {
       const { game: updatedGame } = await aiApi.resolveGM(g.id);
+      if (!updatedGame) return; // Realtime обновит стейт через подписку
       setGame(updatedGame);
       const updChar = updatedGame.characters[user.id];
       if (updChar) {

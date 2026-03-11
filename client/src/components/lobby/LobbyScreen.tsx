@@ -94,10 +94,14 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
         setWaitingGame(game);
         setScreen("waiting");
       } else {
-        // Запускаем GM интро сразу
-        await aiApi.generateIntro(game.id);
-        // Перезагружаем актуальный стейт игры из БД через API
-        onGameStart(game);
+        // Запускаем GM интро и передаём обновлённый стейт (с phase=planning и gmLog)
+        const introData = await aiApi.generateIntro(game.id);
+        onGameStart({
+          ...game,
+          phase: introData.phase as Game["phase"],
+          gmLog: introData.gmLog,
+          turnStartedAt: introData.turnStartedAt,
+        });
       }
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : "Ошибка создания игры");

@@ -65,13 +65,16 @@ export default function ScenarioEditor({ user, editing, onSave, onCancel }: Prop
 
         <label style={S["label"]}>Задача игроков</label>
         <textarea
-          style={{ ...S["ta"], marginBottom: 14, minHeight: 100 }}
+          style={{ ...S["ta"], marginBottom: 4, minHeight: 180 }}
           value={task}
           onChange={(e) => setTask(e.target.value)}
           placeholder="Опишите цель, место действия и ограничения. Чем конкретнее — тем интереснее игра."
-          maxLength={600}
-          rows={5}
+          maxLength={13000}
+          rows={10}
         />
+        <div style={{ fontSize: 10, color: C.dim, textAlign: "right", marginBottom: 14 }}>
+          {task.length} / 13 000
+        </div>
 
         <div style={{ fontSize: 11, color: C.dim, marginBottom: 14 }}>
           Стартовое снаряжение: Нож, Верёвка, Загадочный предмет

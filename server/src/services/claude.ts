@@ -1,6 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+import { getAnthropic } from "./clients";
 
 const MODEL = "claude-sonnet-4-20250514";
 
@@ -11,7 +10,7 @@ export async function claudeMessage(
   maxTokens = 900
 ): Promise<string> {
   try {
-    const response = await anthropic.messages.create({
+    const response = await getAnthropic().messages.create({
       model: MODEL,
       max_tokens: maxTokens,
       system,
@@ -42,7 +41,7 @@ export async function claudeWithTools(
     const messages: Anthropic.MessageParam[] = [...initialMessages];
 
     for (let round = 0; round < 8; round++) {
-      const response = await anthropic.messages.create({
+      const response = await getAnthropic().messages.create({
         model: MODEL,
         max_tokens: maxTokens,
         system,

@@ -1,14 +1,14 @@
 import { Router, Request, Response } from "express";
 import { getSupabase } from "../services/clients";
-import { genId, buildGame, buildInitialChar, normItem } from "../services/gameLogic";
-import type { Character, Game, GamePlayer, Scenario } from "../types";
+import { genId, buildGame, buildInitialChar, normItem, rowToGame } from "../services/gameLogic";
+import type { Character, Game, GamePlayer, InventoryItem, Scenario } from "../types";
 
 const router = Router();
 
 // ── Хелперы ───────────────────────────────────────────────────────────────────
 
 async function getCharacter(charId: string, userId: string): Promise<Character | null> {
-  const { data, error } = await supabase
+  const { data, error } = await getSupabase()
     .from("characters")
     .select("*")
     .eq("id", charId)
@@ -30,31 +30,13 @@ async function getCharacter(charId: string, userId: string): Promise<Character |
 }
 
 async function getGame(gameId: string): Promise<Game | null> {
-  const { data, error } = await supabase
+  const { data, error } = await getSupabase()
     .from("games")
     .select("*")
     .eq("id", gameId)
     .single();
   if (error || !data) return null;
   return data as Game;
-}
-
-// Маппинг DB row → Game (поля snake_case → camelCase)
-function rowToGame(row: Record<string, unknown>): Game {
-  return {
-    id: row["id"] as string,
-    hostId: row["host_id"] as string,
-    scenario: row["scenario"] as Scenario,
-    phase: row["phase"] as Game["phase"],
-    turn: row["turn"] as number,
-    maxSlots: row["max_slots"] as number,
-    players: row["players"] as GamePlayer[],
-    gmLog: row["gm_log"] as Game["gmLog"],
-    worldState: row["world_state"] as string | null,
-    characters: row["characters"] as Record<string, Character>,
-    settings: row["settings"] as { turnDuration: number },
-    turnStartedAt: row["turn_started_at"] as number | null,
-  };
 }
 
 // ── POST /api/games ───────────────────────────────────────────────────────────
@@ -82,7 +64,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
   const initChar = buildInitialChar(char, scenario);
 
   // Получаем display_name из profiles
-  const { data: profile } = await supabase
+  const { data: profile } = await getSupabase()
     .from("profiles")
     .select("display_name")
     .eq("id", userId)
@@ -95,7 +77,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
   let gameId = game.id;
   let attempts = 0;
   while (attempts < 5) {
-    const { error } = await supabase.from("games").insert({
+    const { error } = await getSupabase().from("games").insert({
       id: gameId,
       host_id: game.hostId,
       scenario: game.scenario,
@@ -120,7 +102,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
 // ── GET /api/games/open ───────────────────────────────────────────────────────
 // Список открытых игр для присоединения
 router.get("/open", async (_req: Request, res: Response): Promise<void> => {
-  const { data, error } = await supabase
+  const { data, error } = await getSupabase()
     .from("games")
     .select("id, scenario, players, max_slots, settings, host_id")
     .eq("phase", "planning");
@@ -138,7 +120,7 @@ router.get("/open", async (_req: Request, res: Response): Promise<void> => {
 // ── POST /api/games/:id/join ──────────────────────────────────────────────────
 // Присоединиться к существующей игре
 router.post("/:id/join", async (req: Request, res: Response): Promise<void> => {
-  const { id } = req.params;
+  const id = req.params.id as string;
   const { characterId } = req.body as { characterId: string };
   const userId = req.user!.id;
 
@@ -160,7 +142,7 @@ router.post("/:id/join", async (req: Request, res: Response): Promise<void> => {
 
   const initChar = buildInitialChar(char, game.scenario);
 
-  const { data: profile } = await supabase
+  const { data: profile } = await getSupabase()
     .from("profiles")
     .select("display_name")
     .eq("id", userId)
@@ -178,7 +160,7 @@ router.post("/:id/join", async (req: Request, res: Response): Promise<void> => {
   const updatedPlayers = [...game.players, newPlayer];
   const updatedChars = { ...game.characters, [userId]: initChar };
 
-  const { data: updated } = await supabase
+  const { data: updated } = await getSupabase()
     .from("games")
     .update({ players: updatedPlayers, characters: updatedChars })
     .eq("id", id)
@@ -191,7 +173,7 @@ router.post("/:id/join", async (req: Request, res: Response): Promise<void> => {
 // ── POST /api/games/:id/action ────────────────────────────────────────────────
 // Игрок отправляет рапорт (ready=true) + обновлённый инвентарь
 router.post("/:id/action", async (req: Request, res: Response): Promise<void> => {
-  const { id } = req.params;
+  const id = req.params.id as string;
   const { report, inventory } = req.body as { report: string; inventory: unknown[] };
   const userId = req.user!.id;
 
@@ -214,11 +196,11 @@ router.post("/:id/action", async (req: Request, res: Response): Promise<void> =>
   if (updatedChars[userId]) {
     updatedChars[userId] = {
       ...updatedChars[userId],
-      inventory: (inventory as unknown[]).map(normItem),
+      inventory: (inventory as (string | Partial<InventoryItem>)[]).map(normItem),
     };
   }
 
-  const { data: updated } = await supabase
+  const { data: updated } = await getSupabase()
     .from("games")
     .update({ players: updatedPlayers, characters: updatedChars })
     .eq("id", id)
@@ -231,7 +213,7 @@ router.post("/:id/action", async (req: Request, res: Response): Promise<void> =>
 // ── POST /api/games/:id/start ─────────────────────────────────────────────────
 // Хост запускает игру из зала ожидания (переход intro → GM генерирует интро)
 router.post("/:id/start", async (req: Request, res: Response): Promise<void> => {
-  const { id } = req.params;
+  const id = req.params.id as string;
   const userId = req.user!.id;
 
   const game = await getGame(id);
@@ -246,7 +228,7 @@ router.post("/:id/start", async (req: Request, res: Response): Promise<void> => 
 // ── POST /api/games/:id/recover ───────────────────────────────────────────────
 // Восстановление зависшей игры (если resolving > 2 минут)
 router.post("/:id/recover", async (req: Request, res: Response): Promise<void> => {
-  const { id } = req.params;
+  const id = req.params.id as string;
   const userId = req.user!.id;
 
   const game = await getGame(id);
@@ -257,7 +239,7 @@ router.post("/:id/recover", async (req: Request, res: Response): Promise<void> =
     return;
   }
 
-  const { data: updated } = await supabase
+  const { data: updated } = await getSupabase()
     .from("games")
     .update({ phase: "planning" })
     .eq("id", id)

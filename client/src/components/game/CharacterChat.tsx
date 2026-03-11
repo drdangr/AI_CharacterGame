@@ -42,7 +42,8 @@ export default function CharacterChat({
     : game.players.filter((p) => !p.ready && p.userId !== user.id);
 
   const actDisabled = actSent || deciding || gmTyping || !isPlanning;
-  const sendDisabled = charTyping || !chatIn.trim() || !isPlanning || isEnded;
+  const inputDisabled = charTyping || !isPlanning || isEnded;
+  const sendDisabled = inputDisabled || !chatIn.trim();
 
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -148,7 +149,7 @@ export default function CharacterChat({
                 onChange={(e) => setChatIn(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && onSendMsg()}
                 placeholder={`Сообщение для ${char?.name ?? "персонажа"}...`}
-                disabled={sendDisabled}
+                disabled={inputDisabled}
                 maxLength={500}
               />
               <button

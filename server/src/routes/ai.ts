@@ -3,6 +3,7 @@ import { getSupabase } from "../services/clients";
 import { claudeMessage, claudeWithTools } from "../services/claude";
 import {
   normItem,
+  rowToGame,
   charPrompt,
   charReportPrompt,
   gmIntroPrompt,
@@ -29,7 +30,7 @@ async function getGame(gameId: string): Promise<Game | null> {
     .eq("id", gameId)
     .single();
   if (error || !data) return null;
-  return data as Game;
+  return rowToGame(data as Record<string, unknown>);
 }
 
 async function updateGame(gameId: string, patch: Partial<Game>): Promise<Game | null> {
@@ -40,7 +41,7 @@ async function updateGame(gameId: string, patch: Partial<Game>): Promise<Game | 
     .select()
     .single();
   if (error || !data) return null;
-  return data as Game;
+  return rowToGame(data as Record<string, unknown>);
 }
 
 // Сохранить обновлённые персонажи обратно в таблицу characters (постоянный прогресс)
@@ -82,8 +83,8 @@ router.post("/intro", async (req: Request, res: Response): Promise<void> => {
 
   const intro = await claudeMessage(
     gmIntroPrompt(game.scenario),
-    [{ role: "user", content: `Игроки:\n${charList}\n\nНапиши вводное сообщение.` }],
-    350
+    [{ role: "user", content: `Игроки:\n${charList}\n\nНапиши содержательное вводное сообщение.` }],
+    700
   );
 
   const updated = await updateGame(gameId, {
@@ -93,9 +94,9 @@ router.post("/intro", async (req: Request, res: Response): Promise<void> => {
   } as unknown as Partial<Game>);
 
   res.json({
-    gmLog: updated?.gm_log ?? [{ turn: 0, text: intro }],
+    gmLog: updated?.gmLog ?? [{ turn: 0, text: intro }],
     phase: "planning",
-    turnStartedAt: Date.now(),
+    turnStartedAt: updated?.turnStartedAt ?? Date.now(),
   });
 });
 
@@ -196,14 +197,14 @@ router.post("/resolve", async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  if (lockedGame.host_id !== req.user!.id) {
+  const g = rowToGame(lockedGame as unknown as Record<string, unknown>);
+
+  if (g.hostId !== req.user!.id) {
     // Откатываем phase обратно
     await getSupabase().from("games").update({ phase: "planning" }).eq("id", gameId);
     res.status(403).json({ error: "Только хост может разрешить ход" });
     return;
   }
-
-  const g = lockedGame as unknown as Game;
 
   console.log(`[ai/resolve] Резолюция хода ${g.turn + 1} в игре ${gameId}`);
 
@@ -292,7 +293,11 @@ router.post("/resolve", async (req: Request, res: Response): Promise<void> => {
     }, 10000); // Даём 10 секунд клиентам получить финальное состояние
   }
 
-  res.json({ game: finalGame ?? nextGame });
+  res.json({
+    game: finalGame
+      ? rowToGame(finalGame as Record<string, unknown>)
+      : null,
+  });
 });
 
 export default router;

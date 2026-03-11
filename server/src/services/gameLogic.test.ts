@@ -229,10 +229,11 @@ describe("buildGMToolHandler", () => {
 
 // ── Prompts (smoke tests) ──────────────────────────────────────────────────────
 describe("Prompts", () => {
-  it("charPrompt includes character name and scenario", () => {
+  it("charPrompt includes character name but NOT scenario task (no peeking)", () => {
     const prompt = charPrompt(mockChar, mockScenario, "");
     expect(prompt).toContain(mockChar.name);
-    expect(prompt).toContain(mockScenario.task);
+    expect(prompt).not.toContain(mockScenario.task); // Персонаж не должен знать задачу
+    expect(prompt).not.toContain(mockScenario.setting); // Персонаж не должен знать сеттинг напрямую
     expect(prompt).toContain("ФАЗА ПЛАНИРОВАНИЯ");
   });
 
