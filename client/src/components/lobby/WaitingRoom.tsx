@@ -14,9 +14,9 @@ interface Props {
 export default function WaitingRoom({ user, game: initialGame, onGameStart, onCancel }: Props) {
   const [game, setGame] = useState<Game>(initialGame);
   const [starting, setStarting] = useState(false);
+  const [err, setErr] = useState("");
   const isHost = game.hostId === user.id;
 
-  // Подписываемся на обновления — когда GM сгенерирует интро, переходим в игру
   const handleGameUpdate = useCallback(
     (updated: Game) => {
       setGame(updated);
@@ -30,13 +30,20 @@ export default function WaitingRoom({ user, game: initialGame, onGameStart, onCa
   useRealtime(game.id, handleGameUpdate);
 
   const handleStart = async () => {
+    setErr("");
     setStarting(true);
     try {
       await gamesApi.startGame(game.id);
-      await aiApi.generateIntro(game.id);
-      // Realtime уберёт нас в onGameStart когда phase станет 'planning'
+      const introData = await aiApi.generateIntro(game.id);
+      onGameStart({
+        ...game,
+        phase: introData.phase as Game["phase"],
+        gmLog: introData.gmLog,
+        turnStartedAt: introData.turnStartedAt,
+      });
     } catch (e: unknown) {
       console.error("[WaitingRoom] start error:", e);
+      setErr(e instanceof Error ? e.message : "Ошибка запуска");
       setStarting(false);
     }
   };
@@ -87,7 +94,6 @@ export default function WaitingRoom({ user, game: initialGame, onGameStart, onCa
               </div>
             );
           })}
-          {/* Пустые слоты */}
           {Array.from({ length: game.maxSlots - game.players.length }).map((_, i) => (
             <div key={i} style={{ padding: "8px 12px", background: "#060610", borderRadius: 6, marginBottom: 6, border: "1px dashed #2a2035", color: C.dim, fontSize: 12 }}>
               Ожидание игрока...
@@ -95,15 +101,23 @@ export default function WaitingRoom({ user, game: initialGame, onGameStart, onCa
           ))}
         </div>
 
-        {/* Кнопки */}
+        {err && <div style={{ ...S["err"], marginBottom: 10 }}>{err}</div>}
+
         {isHost ? (
-          <button
-            style={{ ...S["btnP"], width: "100%", marginBottom: 10, opacity: starting ? 0.6 : 1 }}
-            onClick={handleStart}
-            disabled={starting}
-          >
-            {starting ? "Запускаем..." : "▶ НАЧАТЬ ИГРУ"}
-          </button>
+          <>
+            <button
+              style={{ ...S["btnP"], width: "100%", marginBottom: 6, opacity: starting ? 0.6 : 1 }}
+              onClick={handleStart}
+              disabled={starting}
+            >
+              {starting ? "Запускаем..." : "▶ НАЧАТЬ ИГРУ"}
+            </button>
+            {starting && (
+              <div style={{ fontSize: 11, color: C.dim, marginBottom: 10 }}>
+                Генерация интро может занять до 30 секунд
+              </div>
+            )}
+          </>
         ) : (
           <div style={{ color: C.dim, fontSize: 12, marginBottom: 10 }}>
             Ожидаем хоста...

@@ -4,11 +4,11 @@ import type { ChatLine, Character, Game, InventoryItem, Scenario } from "../type
 const API_BASE = (import.meta.env.VITE_API_URL as string) ?? "http://localhost:3001";
 
 // Базовый fetch с автоматическим добавлением Supabase Bearer токена
+// refreshSession() обновляет access_token если истёк — иначе сервер вернёт «Невалидный токен»
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const token = session?.access_token;
+  const { data: { session: refreshed } } = await supabase.auth.refreshSession();
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = (refreshed ?? session)?.access_token;
 
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,

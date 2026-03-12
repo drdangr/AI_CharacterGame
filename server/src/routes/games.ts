@@ -36,7 +36,7 @@ async function getGame(gameId: string): Promise<Game | null> {
     .eq("id", gameId)
     .single();
   if (error || !data) return null;
-  return data as Game;
+  return rowToGame(data as Record<string, unknown>);
 }
 
 // ── POST /api/games ───────────────────────────────────────────────────────────

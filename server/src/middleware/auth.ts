@@ -16,7 +16,11 @@ export async function authMiddleware(
   const { data, error } = await getSupabase().auth.getUser(token);
 
   if (error || !data.user) {
-    res.status(401).json({ error: "Невалидный токен" });
+    const msg = error?.message ?? "no user";
+    console.warn("[auth] Невалидный токен:", msg);
+    // В dev показываем реальную ошибку Supabase — помогает отладить email confirmation и т.п.
+    const devHint = process.env.NODE_ENV !== "production" ? ` (${msg})` : "";
+    res.status(401).json({ error: `Невалидный токен${devHint}` });
     return;
   }
 
