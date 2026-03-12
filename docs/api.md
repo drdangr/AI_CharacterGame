@@ -1,8 +1,12 @@
 # API Reference
 
-Базовый URL: `http://localhost:3001`
+Базовый URL:
+- Локально: `http://localhost:3001`
+- Продакшен: `https://aicharactergame-production.up.railway.app`
 
 Все эндпоинты (кроме `/health`) требуют заголовок `Authorization: Bearer <supabase_jwt>`.
+
+Клиент получает токен через `supabase.auth.refreshSession()` + `getSession()` для гарантии свежести.
 
 ## Healthcheck
 
@@ -138,7 +142,7 @@ GM резолюция хода. Использует GM_TOOLS (tool-use до 8 �
 
 ### GET /api/games/open
 
-Список открытых игр (фаза `planning`, есть свободные слоты).
+Список открытых игр (фаза `planning`, есть свободные слоты). На практике для мультиплеера игроки чаще присоединяются по 6-символьному коду через `/join`.
 
 **Ответ**:
 ```json
@@ -223,16 +227,51 @@ GM резолюция хода. Использует GM_TOOLS (tool-use до 8 �
 
 ## Клиентские CRUD-операции (через Supabase RLS)
 
-Персонажи и сценарии редактируются напрямую из клиента через Supabase JS SDK с RLS-политиками:
+Персонажи, сценарии, лайки и комментарии редактируются напрямую из клиента через Supabase JS SDK с RLS-политиками.
+
+### Персонажи
 
 | Операция | Таблица | RLS |
 |----------|---------|-----|
 | `charactersApi.list(userId)` | `characters` | `user_id = auth.uid()` |
 | `charactersApi.save(char)` | `characters` | `user_id = auth.uid()` |
 | `charactersApi.delete(id)` | `characters` | `user_id = auth.uid()` |
-| `scenariosApi.list(userId)` | `custom_scenarios` | `user_id = auth.uid()` |
-| `scenariosApi.save(sc)` | `custom_scenarios` | `user_id = auth.uid()` |
+
+### Сценарии
+
+| Операция | Таблица | RLS |
+|----------|---------|-----|
+| `scenariosApi.listMy(userId)` | `custom_scenarios` | `user_id = auth.uid()` |
+| `scenariosApi.listPublic(currentUserId)` | `custom_scenarios` | `status = 'public'` |
+| `scenariosApi.save(sc)` | `custom_scenarios` | `user_id = auth.uid()` (insert/update) |
 | `scenariosApi.delete(id)` | `custom_scenarios` | `user_id = auth.uid()` |
+| `scenariosApi.toggleStatus(id, status)` | `custom_scenarios` | `user_id = auth.uid()` |
+
+`listMy` возвращает все сценарии пользователя (local + public) с join на `profiles`, `scenario_likes`, `scenario_comments`.
+
+`listPublic` возвращает все публичные сценарии (включая системные пресеты с `user_id = NULL`) с именем автора, количеством лайков/комментариев и флагом `likedByMe`.
+
+### Лайки
+
+| Операция | Таблица | RLS |
+|----------|---------|-----|
+| `scenariosApi.like(scenarioId, userId)` | `scenario_likes` | `user_id = auth.uid()` |
+| `scenariosApi.unlike(scenarioId, userId)` | `scenario_likes` | `user_id = auth.uid()` |
+| `scenariosApi.getLikes(scenarioId)` | `scenario_likes` + `profiles` | SELECT: все |
+
+### Комментарии
+
+| Операция | Таблица | RLS |
+|----------|---------|-----|
+| `scenariosApi.addComment(scenarioId, userId, text)` | `scenario_comments` | `user_id = auth.uid()` |
+| `scenariosApi.deleteComment(commentId)` | `scenario_comments` | `user_id = auth.uid()` |
+| `scenariosApi.getComments(scenarioId)` | `scenario_comments` + `profiles` | SELECT: все |
+
+### Серверные RPC
+
+| Функция | Описание |
+|---------|----------|
+| `increment_play_count(sc_id)` | Инкрементирует `play_count` сценария. Вызывается сервером при `phase = 'ended'`. |
 
 ---
 

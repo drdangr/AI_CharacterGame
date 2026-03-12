@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { charactersApi, scenariosApi, gamesApi, aiApi } from "../../services/api";
 import CharacterCard from "./CharacterCard";
 import ScenarioCard from "./ScenarioCard";
@@ -6,7 +6,6 @@ import CharacterEditor from "../editor/CharacterEditor";
 import ScenarioEditor from "../editor/ScenarioEditor";
 import WaitingRoom from "./WaitingRoom";
 import { C, S, font } from "../ui/styles";
-import { PRESET_SCENARIOS } from "../../types";
 import type { AuthUser, Character, Game, Scenario } from "../../types";
 
 interface Props {
@@ -21,7 +20,8 @@ type Screen = "lobby" | "char_edit" | "scenario_edit" | "waiting";
 export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
   const [screen, setScreen] = useState<Screen>("lobby");
   const [chars, setChars] = useState<Character[]>([]);
-  const [customScenarios, setCustomScenarios] = useState<Scenario[]>([]);
+  const [myScenarios, setMyScenarios] = useState<Scenario[]>([]);
+  const [publicScenarios, setPublicScenarios] = useState<Scenario[]>([]);
   const [openGames, setOpenGames] = useState<Partial<Game>[]>([]);
   const [selScenario, setSelScenario] = useState<Scenario | null>(null);
   const [selChar, setSelChar] = useState<Character | null>(null);
@@ -36,30 +36,30 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const allScenarios = [...PRESET_SCENARIOS, ...customScenarios];
-
-  useEffect(() => {
-    loadAll();
-  }, []);
-
-  const loadAll = async () => {
+  const loadAll = useCallback(async () => {
     try {
-      const [cs, scs] = await Promise.all([
+      const [cs, myScs, pubScs] = await Promise.all([
         charactersApi.list(user.id),
-        scenariosApi.list(user.id),
+        scenariosApi.listMy(user.id),
+        scenariosApi.listPublic(user.id),
       ]);
       setChars(cs);
-      setCustomScenarios(scs);
+      setMyScenarios(myScs);
+      setPublicScenarios(pubScs);
     } catch {
       setErr("Ошибка загрузки данных");
     }
-  };
+  }, [user.id]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
 
   const loadOpenGames = async () => {
     try {
       const { games } = await gamesApi.getOpenGames();
       setOpenGames(games);
-    } catch { /* молча */ }
+    } catch { /* ignore */ }
   };
 
   useEffect(() => {
@@ -80,6 +80,11 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
     await loadAll();
   };
 
+  const handleToggleStatus = async (sc: Scenario) => {
+    await scenariosApi.toggleStatus(sc.id, sc.status);
+    await loadAll();
+  };
+
   const launchGame = async (multi: boolean) => {
     if (!selScenario || !selChar) { setErr("Выберите сценарий и персонажа"); return; }
     setErr(""); setLoading(true);
@@ -94,7 +99,6 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
         setWaitingGame(game);
         setScreen("waiting");
       } else {
-        // Запускаем GM интро и передаём обновлённый стейт (с phase=planning и gmLog)
         const introData = await aiApi.generateIntro(game.id);
         onGameStart({
           ...game,
@@ -126,6 +130,9 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
       setLoading(false);
     }
   };
+
+  // Deduplicated: public scenarios excluding own (own are shown separately)
+  const otherPublic = publicScenarios.filter((ps) => ps.userId !== user.id);
 
   if (screen === "char_edit") {
     return (
@@ -164,7 +171,7 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
     <div style={{ ...S["page"], alignItems: "flex-start", padding: 0, overflow: "hidden" }}>
       <div style={{ width: "100%", maxWidth: 900, margin: "0 auto", padding: "16px 16px 0", display: "flex", flexDirection: "column", height: "100vh", gap: 0 }}>
 
-        {/* Заголовок */}
+        {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
           <div>
             <span style={{ fontSize: 18, color: C.accent, letterSpacing: 3, fontWeight: "bold" }}>TEXT QUEST</span>
@@ -173,7 +180,7 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
           <button style={S["btn"]} onClick={onSignOut}>Выйти</button>
         </div>
 
-        {/* Табы */}
+        {/* Tabs */}
         <div style={{ display: "flex", gap: 0, marginBottom: 16, borderRadius: 6, overflow: "hidden", border: "1px solid #2a2035", flexShrink: 0 }}>
           {(["play", "join"] as Tab[]).map((t) => (
             <button key={t} onClick={() => setLobbyTab(t)} style={{
@@ -192,7 +199,7 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
           {/* ── PLAY TAB ── */}
           {lobbyTab === "play" && (
             <>
-              {/* Персонажи */}
+              {/* Characters */}
               <div style={{ background: C.card, borderRadius: 8, padding: 14, border: "1px solid #1e1828" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                   <span style={{ fontSize: 11, color: C.dim, letterSpacing: 1, textTransform: "uppercase" }}>Ваши персонажи</span>
@@ -217,26 +224,60 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
                 )}
               </div>
 
-              {/* Сценарии */}
+              {/* My Scenarios */}
               <div style={{ background: C.card, borderRadius: 8, padding: 14, border: "1px solid #1e1828" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                  <span style={{ fontSize: 11, color: C.dim, letterSpacing: 1, textTransform: "uppercase" }}>Сценарии</span>
+                  <span style={{ fontSize: 11, color: C.dim, letterSpacing: 1, textTransform: "uppercase" }}>Мои сценарии</span>
                   <button style={{ ...S["btn"], fontSize: 11 }} onClick={() => { setEditScenario(null); setScreen("scenario_edit"); }}>+ Свой</button>
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 8 }}>
-                  {allScenarios.map((sc) => (
-                    <ScenarioCard
-                      key={sc.id} sc={sc}
-                      selected={selScenario?.id === sc.id}
-                      onSelect={() => setSelScenario(sc)}
-                      onEdit={sc.isCustom ? () => { setEditScenario(sc); setScreen("scenario_edit"); } : undefined}
-                      onDelete={sc.isCustom ? () => handleDeleteScenario(sc) : undefined}
-                    />
-                  ))}
-                </div>
+                {myScenarios.length === 0 ? (
+                  <div style={{ color: C.dim, fontSize: 12, textAlign: "center", padding: "12px 0" }}>
+                    У вас пока нет сценариев
+                  </div>
+                ) : (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 8 }}>
+                    {myScenarios.map((sc) => (
+                      <ScenarioCard
+                        key={sc.id} sc={sc}
+                        selected={selScenario?.id === sc.id}
+                        currentUserId={user.id}
+                        onSelect={() => setSelScenario(sc)}
+                        onEdit={() => { setEditScenario(sc); setScreen("scenario_edit"); }}
+                        onDelete={() => handleDeleteScenario(sc)}
+                        onStatusToggle={() => handleToggleStatus(sc)}
+                        onLikeToggle={loadAll}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {/* Настройки + кнопки запуска */}
+              {/* Public Scenarios */}
+              <div style={{ background: C.card, borderRadius: 8, padding: 14, border: "1px solid #1e1828" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                  <span style={{ fontSize: 11, color: C.dim, letterSpacing: 1, textTransform: "uppercase" }}>Публичные сценарии</span>
+                  <button style={{ ...S["btn"], fontSize: 10 }} onClick={loadAll}>↻ Обновить</button>
+                </div>
+                {otherPublic.length === 0 ? (
+                  <div style={{ color: C.dim, fontSize: 12, textAlign: "center", padding: "12px 0" }}>
+                    Нет публичных сценариев от других игроков
+                  </div>
+                ) : (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 8 }}>
+                    {otherPublic.map((sc) => (
+                      <ScenarioCard
+                        key={sc.id} sc={sc}
+                        selected={selScenario?.id === sc.id}
+                        currentUserId={user.id}
+                        onSelect={() => setSelScenario(sc)}
+                        onLikeToggle={loadAll}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Settings + Launch */}
               <div style={{ background: C.card, borderRadius: 8, padding: 14, border: "1px solid #1e1828" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: showSettings ? 14 : 0 }}>
                   <button style={{ ...S["btn"], fontSize: 11 }} onClick={() => setShowSettings(!showSettings)}>
@@ -301,7 +342,7 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
                 {err && <div style={S["err"]}>{err}</div>}
               </div>
 
-              {/* Список открытых игр */}
+              {/* Open games list */}
               <div style={{ background: C.card, borderRadius: 8, padding: 14, border: "1px solid #1e1828" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                   <span style={{ fontSize: 11, color: C.dim, letterSpacing: 1, textTransform: "uppercase" }}>Открытые игры</span>
@@ -332,7 +373,7 @@ export default function LobbyScreen({ user, onGameStart, onSignOut }: Props) {
                 )}
               </div>
 
-              {/* Выбор персонажа для вступления */}
+              {/* Character selection for joining */}
               <div style={{ background: C.card, borderRadius: 8, padding: 14, border: "1px solid #1e1828" }}>
                 <label style={S["label"]}>Ваш персонаж для этой игры</label>
                 {chars.length === 0 ? (

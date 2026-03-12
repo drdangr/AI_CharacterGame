@@ -285,12 +285,18 @@ router.post("/resolve", async (req: Request, res: Response): Promise<void> => {
   // Сохраняем постоянный прогресс персонажей
   await persistCharacters(updatedChars);
 
-  // Если игра завершилась — удаляем сессию (данные уже сохранены в characters)
   if (ended) {
+    const scenarioId = g.scenario?.id;
+    if (scenarioId) {
+      await getSupabase().rpc("increment_play_count", { sc_id: scenarioId }).then(({ error }) => {
+        if (error) console.warn(`[ai/resolve] Не удалось обновить play_count для ${scenarioId}:`, error.message);
+      });
+    }
+
     setTimeout(async () => {
       await getSupabase().from("games").delete().eq("id", gameId);
       console.log(`[ai/resolve] Игра ${gameId} завершена и удалена`);
-    }, 10000); // Даём 10 секунд клиентам получить финальное состояние
+    }, 10000);
   }
 
   res.json({

@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import type { ChatLine, Character, Game, InventoryItem, Scenario } from "../types";
+import type { ChatLine, Character, Game, InventoryItem, Scenario, ScenarioLike, ScenarioComment } from "../types";
 
 const API_BASE = (import.meta.env.VITE_API_URL as string) ?? "http://localhost:3001";
 
@@ -176,26 +176,53 @@ export const charactersApi = {
   },
 };
 
+function mapScenarioRow(row: Record<string, unknown>, currentUserId?: string): Scenario {
+  return {
+    id: row.id as string,
+    userId: row.user_id as string | null,
+    title: row.title as string,
+    genre: row.genre as string,
+    setting: row.setting as string,
+    task: row.task as string,
+    startItems: row.start_items as string[],
+    emoji: row.emoji as string,
+    color: row.color as string,
+    status: (row.status as Scenario["status"]) ?? "local",
+    playCount: (row.play_count as number) ?? 0,
+    isCustom: row.user_id != null,
+    authorName: (row.profiles as Record<string, unknown> | null)?.display_name as string | undefined
+      ?? (row.user_id == null ? "Text Quest" : undefined),
+    likesCount: typeof row.likes_count === "number"
+      ? row.likes_count
+      : Array.isArray(row.scenario_likes) ? (row.scenario_likes as unknown[]).length : 0,
+    commentsCount: typeof row.comments_count === "number"
+      ? row.comments_count
+      : Array.isArray(row.scenario_comments) ? (row.scenario_comments as unknown[]).length : 0,
+    likedByMe: Array.isArray(row.scenario_likes)
+      ? (row.scenario_likes as Array<Record<string, unknown>>).some((l) => l.user_id === currentUserId)
+      : false,
+  };
+}
+
 export const scenariosApi = {
-  list: async (userId: string): Promise<Scenario[]> => {
+  listMy: async (userId: string): Promise<Scenario[]> => {
     const { data, error } = await supabase
       .from("custom_scenarios")
-      .select("*")
+      .select("*, profiles!custom_scenarios_user_id_profiles_fkey(display_name), scenario_likes(user_id), scenario_comments(id)")
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    return (data ?? []).map((row) => ({
-      id: row.id,
-      userId: row.user_id,
-      title: row.title,
-      genre: row.genre,
-      setting: row.setting,
-      task: row.task,
-      startItems: row.start_items,
-      emoji: row.emoji,
-      color: row.color,
-      isCustom: true,
-    })) as Scenario[];
+    return (data ?? []).map((row) => mapScenarioRow(row as Record<string, unknown>, userId));
+  },
+
+  listPublic: async (currentUserId?: string): Promise<Scenario[]> => {
+    const { data, error } = await supabase
+      .from("custom_scenarios")
+      .select("*, profiles!custom_scenarios_user_id_profiles_fkey(display_name), scenario_likes(user_id), scenario_comments(id)")
+      .eq("status", "public")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((row) => mapScenarioRow(row as Record<string, unknown>, currentUserId));
   },
 
   save: async (sc: Partial<Scenario> & { userId: string }): Promise<Scenario> => {
@@ -208,6 +235,7 @@ export const scenariosApi = {
       start_items: sc.startItems ?? ["Нож", "Верёвка", "Загадочный предмет"],
       emoji: sc.emoji ?? "✏️",
       color: sc.color ?? "#101018",
+      status: sc.status ?? "local",
     };
 
     if (sc.id) {
@@ -218,7 +246,7 @@ export const scenariosApi = {
         .select()
         .single();
       if (error) throw new Error(error.message);
-      return { ...data, userId: data.user_id, startItems: data.start_items, isCustom: true } as unknown as Scenario;
+      return mapScenarioRow(data as Record<string, unknown>, sc.userId);
     } else {
       const { data, error } = await supabase
         .from("custom_scenarios")
@@ -226,12 +254,92 @@ export const scenariosApi = {
         .select()
         .single();
       if (error) throw new Error(error.message);
-      return { ...data, userId: data.user_id, startItems: data.start_items, isCustom: true } as unknown as Scenario;
+      return mapScenarioRow(data as Record<string, unknown>, sc.userId);
     }
   },
 
   delete: async (scId: string): Promise<void> => {
     const { error } = await supabase.from("custom_scenarios").delete().eq("id", scId);
     if (error) throw new Error(error.message);
+  },
+
+  toggleStatus: async (scenarioId: string, currentStatus: Scenario["status"]): Promise<void> => {
+    const newStatus = currentStatus === "public" ? "local" : "public";
+    const { error } = await supabase
+      .from("custom_scenarios")
+      .update({ status: newStatus })
+      .eq("id", scenarioId);
+    if (error) throw new Error(error.message);
+  },
+
+  like: async (scenarioId: string, userId: string): Promise<void> => {
+    const { error } = await supabase
+      .from("scenario_likes")
+      .insert({ scenario_id: scenarioId, user_id: userId });
+    if (error && !error.message.includes("duplicate")) throw new Error(error.message);
+  },
+
+  unlike: async (scenarioId: string, userId: string): Promise<void> => {
+    const { error } = await supabase
+      .from("scenario_likes")
+      .delete()
+      .eq("scenario_id", scenarioId)
+      .eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  },
+
+  getLikes: async (scenarioId: string): Promise<ScenarioLike[]> => {
+    const { data, error } = await supabase
+      .from("scenario_likes")
+      .select("*, profiles!scenario_likes_user_id_profiles_fkey(display_name)")
+      .eq("scenario_id", scenarioId)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((row) => ({
+      id: row.id,
+      scenarioId: row.scenario_id,
+      userId: row.user_id,
+      displayName: (row.profiles as Record<string, unknown> | null)?.display_name as string ?? "?",
+      createdAt: row.created_at,
+    }));
+  },
+
+  addComment: async (scenarioId: string, userId: string, text: string): Promise<ScenarioComment> => {
+    const { data, error } = await supabase
+      .from("scenario_comments")
+      .insert({ scenario_id: scenarioId, user_id: userId, text })
+      .select("*, profiles!scenario_comments_user_id_profiles_fkey(display_name)")
+      .single();
+    if (error) throw new Error(error.message);
+    return {
+      id: data.id,
+      scenarioId: data.scenario_id,
+      userId: data.user_id,
+      displayName: (data.profiles as Record<string, unknown> | null)?.display_name as string ?? "?",
+      text: data.text,
+      createdAt: data.created_at,
+    };
+  },
+
+  deleteComment: async (commentId: string): Promise<void> => {
+    const { error } = await supabase.from("scenario_comments").delete().eq("id", commentId);
+    if (error) throw new Error(error.message);
+  },
+
+  getComments: async (scenarioId: string): Promise<ScenarioComment[]> => {
+    const { data, error } = await supabase
+      .from("scenario_comments")
+      .select("*, profiles!scenario_comments_user_id_profiles_fkey(display_name)")
+      .eq("scenario_id", scenarioId)
+      .order("created_at", { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((row) => ({
+      id: row.id,
+      scenarioId: row.scenario_id,
+      userId: row.user_id,
+      displayName: (row.profiles as Record<string, unknown> | null)?.display_name as string ?? "?",
+      text: row.text,
+      createdAt: row.created_at,
+    }));
   },
 };

@@ -31,6 +31,8 @@ export interface Character {
   inventory: InventoryItem[];
 }
 
+export type ScenarioStatus = "local" | "public";
+
 export interface Scenario {
   id: string;
   title: string;
@@ -41,7 +43,9 @@ export interface Scenario {
   startItems: string[];
   color: string;
   isCustom?: boolean;
-  userId?: string;
+  userId?: string | null;
+  status?: ScenarioStatus;
+  playCount?: number;
 }
 
 export interface GamePlayer {

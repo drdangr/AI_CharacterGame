@@ -2,25 +2,29 @@
 
 Мультиплеерная текстовая RPG с AI-персонажами и AI-мастером игры (GM) на базе Claude.
 
+**Live**: [aicharactergame.vercel.app](https://aicharactergame.vercel.app)
+
 ## Что это
 
 Текстовый ролевой квест, где AI управляет мастером игры и персонажами. Игроки общаются со своим персонажем, вырабатывают план действий и отправляют рапорт GM. Мастер описывает последствия, мир реагирует.
 
 Поддерживается соло и мультиплеер (2–5 игроков) с синхронизацией в реальном времени.
 
+Социальные функции: создание и публикация сценариев, лайки, комментарии, счётчик прохождений.
+
 ## Стек
 
-- **Клиент**: React + Vite + TypeScript
-- **Сервер**: Node.js + Express + TypeScript
-- **БД / Auth / Realtime**: Supabase
+- **Клиент**: React + Vite + TypeScript → [Vercel](https://vercel.com)
+- **Сервер**: Node.js + Express + TypeScript → [Railway](https://railway.app)
+- **БД / Auth / Realtime**: [Supabase](https://supabase.com)
 - **AI**: Anthropic Claude (claude-sonnet-4-20250514)
 
 ## Быстрый старт
 
 ```bash
 # 1. Склонировать и установить
-git clone <repo-url>
-cd AI_Text_Game_Characters
+git clone https://github.com/drdangr/AI_CharacterGame.git
+cd AI_CharacterGame
 cd server && npm install && cd ..
 cd client && npm install && cd ..
 
@@ -28,8 +32,12 @@ cd client && npm install && cd ..
 cp .env.example .env
 # Заполнить .env: ANTHROPIC_API_KEY, Supabase ключи
 
-# 3. Запустить БД
-# Выполнить supabase/migrations/001_initial.sql в Supabase SQL Editor
+# 3. Запустить БД (миграции)
+# Выполнить последовательно в Supabase SQL Editor:
+#   supabase/migrations/001_initial.sql
+#   supabase/migrations/002_enable_realtime.sql
+#   supabase/migrations/003_social_scenarios.sql
+# Или через CLI: supabase db push
 
 # 4. Запустить
 cd server && npm run dev   # порт 3001

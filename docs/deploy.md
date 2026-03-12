@@ -48,13 +48,19 @@ Railway нужен для сервера, потому что Claude API отв�
 | `SUPABASE_SERVICE_ROLE_KEY` | `eyJ...` (service role key) |
 | `CLIENT_URL` | `https://your-app.vercel.app` (заполнить после шага 2) |
 
+Важно: `CLIENT_URL` обязательно должен начинаться с `https://`, иначе CORS не сработает.
+
 `PORT` устанавливается Railway автоматически — указывать не нужно.
+
+Переменные `VITE_*` на Railway добавлять не нужно — они используются только клиентом на Vercel.
 
 ### Домен
 
-**Settings** → **Networking** → **Generate Domain** → скопировать URL (например `https://xxx.up.railway.app`).
+**Settings** → **Networking** → **Generate Domain** (порт оставить 8080) → скопировать URL.
 
-Проверить: `https://xxx.up.railway.app/health` должен вернуть `{"status":"ok"}`.
+Актуальный URL: `https://aicharactergame-production.up.railway.app`
+
+Проверить: `https://aicharactergame-production.up.railway.app/health` должен вернуть `{"status":"ok"}`.
 
 ## Шаг 2: Vercel (клиент)
 
@@ -74,30 +80,30 @@ Railway нужен для сервера, потому что Claude API отв�
 |------------|----------|
 | `VITE_SUPABASE_URL` | `https://xxxx.supabase.co` |
 | `VITE_SUPABASE_ANON_KEY` | `eyJ...` (anon/public key) |
-| `VITE_API_URL` | `https://xxx.up.railway.app` (URL из шага 1) |
+| `VITE_API_URL` | `https://aicharactergame-production.up.railway.app` (URL из шага 1) |
 
 4. Нажать **Deploy**
 
 ## Шаг 3: Связка
 
-После получения Vercel URL (например `https://ai-text-quest.vercel.app`):
+После получения Vercel URL:
 
 1. Вернуться в Railway → **Variables**
-2. Обновить `CLIENT_URL` = `https://ai-text-quest.vercel.app`
+2. Обновить `CLIENT_URL` = `https://aicharactergame.vercel.app`
 3. Railway автоматически передеплоит с новым CORS origin
 
 Для поддержки нескольких origins (prod + localhost для dev) можно указать через запятую:
 
 ```
-CLIENT_URL=https://ai-text-quest.vercel.app,http://localhost:5173
+CLIENT_URL=https://aicharactergame.vercel.app,http://localhost:5173
 ```
 
 ## Шаг 4: Supabase
 
 Убедиться, что в **Authentication → URL Configuration**:
 
-- **Site URL** = `https://ai-text-quest.vercel.app`
-- **Redirect URLs** включает `https://ai-text-quest.vercel.app/**`
+- **Site URL** = `https://aicharactergame.vercel.app`
+- **Redirect URLs** включает `https://aicharactergame.vercel.app/**`
 
 ## Проверка
 
@@ -116,8 +122,9 @@ CLIENT_URL=https://ai-text-quest.vercel.app,http://localhost:5173
 
 | Проблема | Решение |
 |----------|---------|
-| CORS ошибки | Проверить `CLIENT_URL` в Railway — должен совпадать с Vercel URL |
+| CORS ошибки / `Failed to fetch` | Проверить `CLIENT_URL` в Railway — должен совпадать с Vercel URL и обязательно начинаться с `https://` |
 | `Невалидный токен` | Проверить что `SUPABASE_URL` в Railway совпадает с `VITE_SUPABASE_URL` в Vercel |
 | Таймаут при генерации | На Railway нет лимита — проверить что `ANTHROPIC_API_KEY` действителен |
 | Пустая страница на Vercel | Проверить что Root Directory = `client`, Framework = `Vite` |
 | `Cannot find module` на Railway | Проверить Build Command: `npm install && npm run build` |
+| Мультиплеер не синхронизируется | Проверить Supabase → Database → Replication: таблица `games` должна быть включена |

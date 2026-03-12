@@ -17,23 +17,29 @@
 
 ### Миграция
 
-Открыть **SQL Editor** в Supabase Dashboard и выполнить:
+Открыть **SQL Editor** в Supabase Dashboard и выполнить последовательно:
 
 ```
-supabase/migrations/001_initial.sql
+supabase/migrations/001_initial.sql     — таблицы profiles, characters, custom_scenarios, games + RLS
+supabase/migrations/002_enable_realtime.sql  — Realtime для таблицы games
+supabase/migrations/003_social_scenarios.sql — публикация сценариев, лайки, комментарии, пресеты
 ```
 
-Это создаст таблицы `profiles`, `characters`, `custom_scenarios`, `games`, триггеры и RLS-политики.
+Или через Supabase CLI:
+
+```bash
+supabase db push
+```
+
+Миграция 003 добавляет:
+- колонки `status` и `play_count` в `custom_scenarios`
+- таблицы `scenario_likes` и `scenario_comments` с RLS
+- RPC-функцию `increment_play_count`
+- 4 пресетных сценария (системные, `user_id = NULL`)
 
 ### Включение Realtime
 
-**Database → Replication** → добавить таблицу `games` в публикацию.
-
-Или выполнить:
-
-```
-supabase/migrations/002_enable_realtime.sql
-```
+**Database → Replication** → добавить таблицу `games` в публикацию (если не выполнена миграция 002).
 
 ### Ключи
 
@@ -130,12 +136,18 @@ cd server && npm test
 - `gameLogic.test.ts` — 30 тестов (промпты, инвентарь, XP, tool handlers)
 - `claude.test.ts` — 7 тестов (Anthropic SDK wrapper, tool-use цикл)
 
+## 7. Деплой (продакшен)
+
+Для развёртывания на Vercel + Railway см. [deploy.md](deploy.md).
+
 ## Типичные проблемы
 
 | Проблема | Решение |
 |----------|---------|
-| `Невалидный токен` при API-запросах | Проверить совпадение `SUPABASE_URL` / `VITE_SUPABASE_URL`. Включить/выключить Confirm email. |
-| `Только хост может запустить игру` | Перезапустить сервер после обновления кода. |
-| Realtime не работает | Проверить что таблица `games` добавлена в Realtime Replication. |
+| `Невалидный токен` при API-запросах | Проверить совпадение `SUPABASE_URL` / `VITE_SUPABASE_URL`. Убедиться что Confirm email отключён для тестирования. Клиент вызывает `refreshSession()` автоматически. |
+| `Только хост может запустить игру` | Раньше было вызвано отсутствием маппинга `host_id → hostId`. Исправлено через `rowToGame()`. При повторении — перезапустить сервер. |
+| Realtime не работает | Проверить что таблица `games` добавлена в Realtime Replication (Database → Replication). |
 | `ANTHROPIC_API_KEY` not found | Проверить что `.env` в корне проекта (не в `server/` или `client/`). |
-| CORS ошибки | Проверить `CLIENT_URL` в `.env` (должен совпадать с URL клиента). |
+| CORS ошибки | Проверить `CLIENT_URL` в `.env` (должен совпадать с URL клиента, включая `https://` для продакшена). |
+| `Failed to fetch` | Чаще всего CORS — `CLIENT_URL` не совпадает с origin клиента или отсутствует протокол `https://`. |
+| Генерация интро долгая (>20 сек) | Нормально — Claude API может отвечать до 30 секунд. UI показывает подсказку. |

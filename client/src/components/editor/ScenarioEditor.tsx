@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { scenariosApi } from "../../services/api";
-import { C, S } from "../ui/styles";
-import type { AuthUser, Scenario } from "../../types";
+import { C, S, font } from "../ui/styles";
+import type { AuthUser, Scenario, ScenarioStatus } from "../../types";
 
 interface Props {
   user: AuthUser;
@@ -14,6 +14,7 @@ export default function ScenarioEditor({ user, editing, onSave, onCancel }: Prop
   const [title, setTitle] = useState(editing?.title ?? "");
   const [genre, setGenre] = useState(editing?.genre ?? "Приключение");
   const [task, setTask] = useState(editing?.task ?? "");
+  const [status, setStatus] = useState<ScenarioStatus>(editing?.status ?? "local");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -28,6 +29,7 @@ export default function ScenarioEditor({ user, editing, onSave, onCancel }: Prop
         title: title.trim(),
         genre: genre.trim() || "Приключение",
         task: task.trim(),
+        status,
         isCustom: true,
       });
       onSave(saved);
@@ -78,6 +80,27 @@ export default function ScenarioEditor({ user, editing, onSave, onCancel }: Prop
 
         <div style={{ fontSize: 11, color: C.dim, marginBottom: 14 }}>
           Стартовое снаряжение: Нож, Верёвка, Загадочный предмет
+        </div>
+
+        {/* Status toggle */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+          <label style={{ ...S["label"], marginBottom: 0 }}>Видимость</label>
+          <button
+            type="button"
+            onClick={() => setStatus(status === "public" ? "local" : "public")}
+            style={{
+              background: status === "public" ? "#0a2010" : "#1a1020",
+              border: `1px solid ${status === "public" ? "#2a6a30" : C.dim}`,
+              color: status === "public" ? "#50d070" : C.dim,
+              padding: "5px 12px", borderRadius: 5, cursor: "pointer",
+              fontFamily: font, fontSize: 11, letterSpacing: 0.5,
+            }}
+          >
+            {status === "public" ? "🌐 Публичный" : "🔒 Приватный"}
+          </button>
+          <span style={{ fontSize: 9, color: C.dim }}>
+            {status === "public" ? "Виден всем игрокам" : "Виден только вам"}
+          </span>
         </div>
 
         {err && <div style={S["err"]}>{err}</div>}
