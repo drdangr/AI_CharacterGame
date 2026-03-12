@@ -48,6 +48,7 @@ cd client && npm run dev   # порт 5173
 | [docs/game-mechanics.md](docs/game-mechanics.md) | Игровой цикл, промпты, XP, инвентарь |
 | [docs/database.md](docs/database.md) | Схема БД, RLS-политики, миграции |
 | [docs/multiplayer.md](docs/multiplayer.md) | Мультиплеер, Realtime, синхронизация |
+| [docs/deploy.md](docs/deploy.md) | Деплой на Vercel + Railway |
 
 ## Тесты
 
